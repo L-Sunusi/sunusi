@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0ea5e9">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>mPOS - Offline First</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0ea5e9;
+      --primary-hover: #0284c7;
+      --emerald: #10b981;
+      --emerald-bg: #d1fae5;
+      --amber: #f59e0b;
+      --amber-bg: #fef3c7;
+      --red: #ef4444;
+      --red-bg: #fee2e2;
+      --radius: 12px;
+      --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+      --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    body { background-color: var(--bg); color: var(--text-main); -webkit-tap-highlight-color: transparent; padding-bottom: 75px; min-height: 100vh; }
+    
+    h1, h2, h3, h4 { font-weight: 600; }
+    button { border: none; background: none; cursor: pointer; outline: none; font-size: 1rem; }
+    input, select { width: 100%; padding: 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; margin-top: 0.25rem; background: var(--surface); color: var(--text-main); }
+    input:focus, select:focus { outline: 2px solid var(--primary); border-color: transparent; }
+    
+    /* App Shell */
+    header { background: var(--surface); padding: 1rem 1.25rem; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
+    .view { display: none; padding: 1rem; animation: fadeIn 0.2s ease; }
+    .view.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border); display: flex; justify-around: space-around; padding: 0.5rem 0; z-index: 20; padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
+    .nav-item { display: flex; flex-direction: column; align-items: center; color: var(--text-muted); font-size: 0.75rem; gap: 0.25rem; width: 25%; }
+    .nav-item svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .nav-item.active { color: var(--primary); font-weight: 600; }
+
+    /* Buttons & Badges */
+    .btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.75rem 1.25rem; border-radius: var(--radius); font-weight: 500; transition: all 0.2s; gap: 0.5rem; text-decoration: none; cursor: pointer; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:active { background: var(--primary-hover); }
+    .btn-danger { background: var(--red); color: white; }
+    .btn-outline { border: 1px solid var(--border); background: var(--surface); color: var(--text-main); }
+    .btn-success { background: var(--emerald); color: white; }
+    .btn-warning { background: var(--amber); color: white; }
+    .badge { padding: 0.25rem 0.5rem; border-radius: 99px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+    .badge-paid { background: var(--emerald-bg); color: var(--emerald); }
+    .badge-unpaid { background: var(--amber-bg); color: #b45309; border: 1px solid var(--amber); }
+
+    /* Cards & Grids */
+    .card { background: var(--surface); border-radius: var(--radius); padding: 1rem; box-shadow: var(--shadow); margin-bottom: 1rem; }
+    .grid { display: grid; gap: 1rem; }
+    .grid-2 { grid-template-columns: 1fr 1fr; }
+    
+    .item-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; display: flex; flex-direction: column; position: relative; user-select: none; transition: transform 0.1s ease, border-color 0.2s; cursor: pointer; }
+    .item-card:active { border-color: var(--primary); background: #f0f9ff; transform: scale(0.98); }
+    .item-name { font-weight: 600; margin-bottom: 0.25rem; padding-right: 24px; }
+    .item-meta { display: flex; justify-content: space-between; color: var(--text-muted); font-size: 0.875rem; }
+    .item-price { font-weight: 600; color: var(--primary); font-size: 1.1rem; margin-top: 0.5rem; }
+
+    /* Dashboard */
+    .dashboard-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-bottom: 1rem; }
+    .stat-card { background: var(--surface); padding: 1rem; border-radius: var(--radius); border: 1px solid var(--border); text-align: center; }
+    .stat-val { font-size: 1.25rem; font-weight: bold; margin-top: 0.25rem; }
+    .text-emerald { color: var(--emerald); }
+    .text-amber { color: #d97706; }
+    .text-red { color: var(--red); }
+
+    /* POS Layout with Live Cart View */
+    .pos-layout { display: flex; flex-direction: column; gap: 1rem; }
+    @media (min-width: 900px) {
+      .pos-layout { display: grid; grid-template-columns: 1fr 380px; align-items: start; gap: 1.5rem; }
+    }
+
+    /* Embedded Cart Panel */
+    .cart-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 1rem; position: sticky; top: 75px; }
+    .cart-panel-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; }
+    .cart-items-list { max-height: 280px; overflow-y: auto; padding-right: 0.25rem; }
+    
+    /* Mobile Dynamic Cart Bar */
+    .mobile-cart-bar { position: fixed; bottom: 65px; left: 1rem; right: 1rem; background: var(--text-main); color: white; border-radius: var(--radius); padding: 0.85rem 1.25rem; display: flex; align-items: center; justify-content: space-between; box-shadow: var(--shadow-lg); z-index: 18; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); cursor: pointer; }
+    .mobile-cart-bar:active { transform: scale(0.98); }
+    @media (min-width: 900px) {
+      .mobile-cart-bar { display: none !important; }
+    }
+
+    /* Modals */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 50; display: none; align-items: flex-end; justify-content: center; backdrop-filter: blur(2px); }
+    .modal-overlay.active { display: flex; animation: fadeInOverlay 0.2s ease; }
+    @keyframes fadeInOverlay { from { opacity: 0; } to { opacity: 1; } }
+    .modal-content { background: var(--surface); width: 100%; max-width: 540px; border-radius: 20px 20px 0 0; padding: 1.5rem; transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1); max-height: 90vh; overflow-y: auto; }
+    .modal-overlay.active .modal-content { transform: translateY(0); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; }
+    .form-group { margin-bottom: 1rem; }
+    .form-label { display: block; font-size: 0.875rem; font-weight: 500; color: var(--text-muted); }
+
+    /* Cart Item Controls */
+    .cart-item { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 0; border-bottom: 1px solid var(--border); gap: 0.5rem; }
+    .cart-qty-controls { display: flex; align-items: center; gap: 0.5rem; }
+    .cart-qty-btn { width: 30px; height: 30px; border-radius: 50%; background: var(--bg); display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1px solid var(--border); color: var(--text-main); font-size: 1.1rem; }
+    .cart-qty-btn:active { background: var(--border); }
+    .cart-qty-input { width: 55px; height: 30px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text-main); text-align: center; font-weight: bold; font-size: 0.9rem; margin-top: 0; padding: 0 0.25rem; -moz-appearance: textfield; }
+    .cart-qty-input::-webkit-outer-spin-button, .cart-qty-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .cart-qty-input:focus { outline: 2px solid var(--primary); border-color: transparent; }
+
+    /* History Timeline */
+    .receipt-card { border-left: 4px solid var(--border); padding-left: 1rem; cursor: pointer; transition: transform 0.1s; }
+    .receipt-card:active { transform: scale(0.99); }
+    .receipt-card.paid { border-left-color: var(--emerald); }
+    .receipt-card.unpaid { border-left-color: var(--amber); background: #fffdf5; }
+    
+    .search-bar { position: relative; margin-bottom: 1rem; }
+    .search-bar input { padding-left: 2.5rem; }
+    .search-bar svg { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+    .filters { display: flex; gap: 0.5rem; margin-bottom: 1rem; overflow-x: auto; padding-bottom: 0.25rem; }
+    .filter-pill { padding: 0.5rem 1rem; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); font-size: 0.875rem; white-space: nowrap; cursor: pointer; color: var(--text-main); }
+    .filter-pill.active { background: var(--text-main); color: white; border-color: var(--text-main); font-weight: 500; }
+
+    /* Payment History Log in Modal */
+    .payment-history-box { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem 1rem; margin: 1rem 0; }
+    .payment-log-item { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; padding: 0.35rem 0; border-bottom: 1px dashed var(--border); }
+    .payment-log-item:last-child { border-bottom: none; }
+
+    /* Action Grid in Receipt Modal */
+    .receipt-actions-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-top: 1rem; }
+
+    /* Utilities */
+    .empty-state { text-align: center; padding: 2.5rem 1rem; color: var(--text-muted); }
+    .empty-state svg { width: 48px; height: 48px; margin-bottom: 0.75rem; opacity: 0.5; stroke: currentColor; fill: none; stroke-width: 1.5; }
+    .flex-between { display: flex; justify-content: space-between; align-items: center; }
+    .mt-2 { margin-top: 0.5rem; }
+    .mt-4 { margin-top: 1rem; }
+    .w-full { width: 100%; }
+    .d-none { display: none !important; }
+    
+    /* Toast */
+    #toast { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%) translateY(-100px); background: var(--text-main); color: white; padding: 0.75rem 1.5rem; border-radius: 99px; font-weight: 500; transition: transform 0.3s ease; z-index: 100; box-shadow: var(--shadow-lg); font-size: 0.9rem; text-align: center; }
+    #toast.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h2 id="header-title">Stores</h2>
+    <div id="header-actions"></div>
+  </header>
+
+  <div id="toast">Notification</div>
+
+  <main>
+    <!-- View: Stores -->
+    <section id="view-stores" class="view active">
+      <div class="flex-between" style="margin-bottom: 1rem;">
+        <h3>My Workspaces</h3>
+        <button class="btn btn-primary" style="padding: 0.5rem 1rem;" onclick="app.ui.openModal('modal-store')">+ New Store</button>
+      </div>
+      <div id="stores-list"></div>
+    </section>
+
+    <!-- View: POS -->
+    <section id="view-pos" class="view">
+      <div id="pos-dashboard"></div>
+      
+      <div class="pos-layout">
+        <!-- Inventory Grid Section -->
+        <div class="pos-items-section">
+          <div class="flex-between" style="margin-bottom: 1rem; gap: 0.5rem;">
+            <div class="search-bar" style="flex-grow: 1; margin-bottom: 0;">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              <input type="text" id="search-items" placeholder="Search inventory..." onkeyup="app.renderItems()" onkeydown="if(event.key==='Enter') this.blur()">
+            </div>
+            <button class="btn btn-outline" style="padding: 0.75rem;" onclick="app.openItemForm()">+ Item</button>
+          </div>
+
+          <div id="items-grid" class="grid grid-2"></div>
+        </div>
+
+        <!-- Desktop Live Embedded Cart Sidebar -->
+        <div class="cart-panel d-none" id="desktop-cart-panel">
+          <div class="cart-panel-header">
+            <h3 style="display: flex; align-items: center; gap: 0.5rem;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
+              Current Cart
+            </h3>
+            <span class="badge badge-paid" id="desktop-cart-count">0 items</span>
+          </div>
+
+          <div id="desktop-cart-items" class="cart-items-list"></div>
+
+          <div style="border-top: 1px solid var(--border); padding-top: 0.75rem;">
+            <div class="flex-between" style="margin-bottom: 0.75rem;">
+              <span style="font-weight: 600;">Subtotal:</span>
+              <span style="font-weight: 700; font-size: 1.3rem; color: var(--primary);" id="desktop-cart-total">₦0.00</span>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 1rem;">
+              <label class="form-label" >Customer Name</label>
+              <input type="text" id="desktop-cart-customer-name" required placeholder="e.g. Sunusi Nura">
+            </div>
+
+            <div class="grid grid-2" style="gap: 0.5rem;">
+              <button class="btn btn-warning" style="padding: 0.65rem 0.5rem; font-size: 0.875rem;" onclick="app.checkout('unpaid', 'desktop')">Save Unpaid</button>
+              <button class="btn btn-success" style="padding: 0.65rem 0.5rem; font-size: 0.875rem;" onclick="app.checkout('paid', 'desktop')">Save Paid</button>
+            </div>
+            <button class="btn btn-outline w-full mt-2" style="padding: 0.5rem;" onclick="app.clearCart()">Clear Cart</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Dynamic Cart Bar -->
+      <div class="mobile-cart-bar d-none" id="mobile-cart-bar" onclick="app.ui.openModal('modal-cart')">
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+          <div style="background: var(--primary); width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.85rem;" id="mobile-cart-count">0</div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); line-height: 1;">Current Cart</div>
+            <div style="font-weight: bold; font-size: 1.1rem; color: white;" id="mobile-cart-total">₦0.00</div>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; font-size: 0.875rem; font-weight: 600; color: var(--primary);">
+          View / Checkout &rarr;
+        </div>
+      </div>
+    </section>
+
+    <!-- View: History -->
+    <section id="view-history" class="view">
+      <div class="search-bar">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="text" id="search-history" placeholder="Search receipt by customer name..." onkeyup="app.renderHistory()">
+      </div>
+
+      <div class="filters">
+        <button class="filter-pill active" onclick="app.setHistoryFilter('all', event)">All Receipts</button>
+        <button class="filter-pill" onclick="app.setHistoryFilter('paid', event)">Paid</button>
+        <button class="filter-pill" onclick="app.setHistoryFilter('unpaid', event)">Unpaid / Partial</button>
+      </div>
+      
+      <div id="history-list" class="grid"></div>
+    </section>
+
+    <!-- View: Settings -->
+    <section id="view-settings" class="view">
+      <div class="card">
+        <h3>Data Backup</h3>
+        <p style="color: var(--text-muted); font-size: 0.875rem; margin: 0.5rem 0 1rem;">Export your local data to prevent data loss or import a previous backup.</p>
+        <button class="btn btn-primary w-full" onclick="app.exportData()">Export Data (.json)</button>
+        <div style="position: relative; margin-top: 1rem;">
+          <button class="btn btn-outline w-full" onclick="document.getElementById('import-file').click()">Import Data</button>
+          <input type="file" id="import-file" accept=".json" style="display: none;" onchange="app.importData(event)">
+        </div>
+      </div>
+      <div class="card mt-4">
+        <h3 class="text-red">Danger Zone</h3>
+        <p style="color: var(--text-muted); font-size: 0.875rem; margin: 0.5rem 0 1rem;">This will permanently wipe all local data across all stores.</p>
+        <button class="btn btn-danger w-full" onclick="app.factoryReset()">Wipe All Data</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-target="stores" onclick="app.navigate('stores')">
+      <svg><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+      Stores
+    </button>
+    <button class="nav-item" data-target="pos" onclick="app.navigate('pos')">
+      <svg><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
+      POS
+    </button>
+    <button class="nav-item" data-target="history" onclick="app.navigate('history')">
+      <svg><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+      History
+    </button>
+    <button class="nav-item" data-target="settings" onclick="app.navigate('settings')">
+      <svg><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+      Settings
+    </button>
+  </nav>
+
+  <!-- Modals -->
+  <!-- Modal: Create Store -->
+  <div class="modal-overlay" id="modal-store" onclick="app.ui.closeModal(event, 'modal-store')">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Create Store</h3>
+        <button onclick="app.ui.forceCloseModal('modal-store')">✖</button>
+      </div>
+      <form onsubmit="app.createStore(event)">
+        <div class="form-group">
+          <label class="form-label">Store Name</label>
+          <input type="text" id="store-name" required placeholder="e.g., Store 1">
+        </div>
+        <button type="submit" class="btn btn-primary w-full">Save Store</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add/Edit Item -->
+  <div class="modal-overlay" id="modal-item" onclick="app.ui.closeModal(event, 'modal-item')">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="item-modal-title">Add Item</h3>
+        <button onclick="app.ui.forceCloseModal('modal-item')">✖</button>
+      </div>
+      <form id="item-form" onsubmit="app.saveItem(event)">
+        <input type="hidden" id="item-id">
+        <div class="form-group">
+          <label class="form-label">Item Name</label>
+          <input type="text" id="item-name" required placeholder="e.g. Flour Dangote">
+        </div>
+        <div class="grid grid-2">
+          <div class="form-group">
+            <label class="form-label">SKU / Barcode</label>
+            <input type="text" id="item-sku">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Stock Quantity</label>
+            <input type="number" id="item-stock" required value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Cost Price</label>
+            <input type="number" id="item-cost" step="0.01" required value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Selling Price</label>
+            <input type="number" id="item-price" step="0.01" required value="0">
+          </div>
+        </div>
+        <div class="flex-between mt-4">
+          <button type="button" class="btn btn-danger d-none" id="btn-delete-item" onclick="app.deleteItem()">Delete</button>
+          <button type="submit" class="btn btn-primary w-full" id="btn-save-item">Save Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Mobile Cart Drawer Checkout -->
+  <div class="modal-overlay" id="modal-cart" onclick="app.ui.closeModal(event, 'modal-cart')">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Current Cart Checkout</h3>
+        <button onclick="app.ui.forceCloseModal('modal-cart')">✖</button>
+      </div>
+      <div id="cart-items" style="max-height: 40vh; overflow-y: auto; margin-bottom: 1rem;"></div>
+      <div class="flex-between" style="border-top: 1px solid var(--border); padding-top: 1rem; margin-bottom: 1rem;">
+        <span style="font-weight: bold; font-size: 1.25rem;">Total:</span>
+        <span style="font-weight: bold; font-size: 1.5rem; color: var(--primary);" id="cart-total">₦0.00</span>
+      </div>
+      
+      <div class="form-group" style="margin-bottom: 1.5rem;">
+        <label class="form-label">Customer Name (Optional)</label>
+        <input type="text" id="cart-customer-name" placeholder="e.g Sunusi Nura">
+      </div>
+
+      <div class="grid grid-2">
+        <button class="btn btn-warning" onclick="app.checkout('unpaid', 'mobile')">Save as Unpaid</button>
+        <button class="btn btn-success" onclick="app.checkout('paid', 'mobile')">Save as Paid</button>
+      </div>
+      <button class="btn btn-outline w-full mt-4" onclick="app.clearCart()">Clear Cart</button>
+    </div>
+  </div>
+
+  <!-- Modal: Receipt Details with Sharing & Payment Dates -->
+  <div class="modal-overlay" id="modal-receipt" onclick="app.ui.closeModal(event, 'modal-receipt')">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Receipt Details</h3>
+        <button onclick="app.ui.forceCloseModal('modal-receipt')">✖</button>
+      </div>
+      <div id="receipt-details"></div>
+      <div id="receipt-actions" class="mt-4"></div>
+    </div>
+  </div>
+
+  <script>
+    // --- DB Module ---
+    const DB = {
+      KEY: 'mpos_data',
+      get() {
+        const data = localStorage.getItem(this.KEY);
+        if (!data) {
+          const defaultData = { stores: [], activeStoreId: null };
+          this.save(defaultData);
+          return defaultData;
+        }
+        return JSON.parse(data);
+      },
+      save(data) {
+        localStorage.setItem(this.KEY, JSON.stringify(data));
+      }
+    };
+
+    // --- App Core Engine ---
+    const app = {
+      state: {
+        db: DB.get(),
+        cart: {}, // { itemId: qty }
+        historyFilter: 'all',
+        currency: '₦',
+        businessHeader: 'Almannur Nigeria Enterprises'
+      },
+      
+      init() {
+        this.registerPWA();
+        this.migrateData();
+
+        if (this.state.db.activeStoreId && this.getActiveStore()) {
+          this.navigate('pos');
+        } else {
+          this.navigate('stores');
+        }
+      },
+
+      migrateData() {
+        let changed = false;
+        this.state.db.stores.forEach(store => {
+          if (store.receipts) {
+            store.receipts.forEach(r => {
+              if (!r.payments) {
+                const initialPaid = r.amountPaid !== undefined ? r.amountPaid : (r.status === 'paid' ? r.total : 0);
+                r.payments = initialPaid > 0 ? [{ amount: initialPaid, date: r.date }] : [];
+                changed = true;
+              }
+            });
+          }
+        });
+        if (changed) DB.save(this.state.db);
+      },
+
+      getActiveStore() {
+        return this.state.db.stores.find(s => s.id === this.state.db.activeStoreId);
+      },
+
+      navigate(viewId) {
+        if (viewId === 'pos' || viewId === 'history') {
+          if (!this.getActiveStore()) {
+            this.ui.toast("Please select or create a store first.");
+            viewId = 'stores';
+          }
+        }
+
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.getElementById(`view-${viewId}`).classList.add('active');
+        
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        const navEl = document.querySelector(`.nav-item[data-target="${viewId}"]`);
+        if (navEl) navEl.classList.add('active');
+
+        const store = this.getActiveStore();
+        const titleEl = document.getElementById('header-title');
+        
+        if (viewId === 'stores') {
+          titleEl.textContent = 'Stores';
+          this.renderStores();
+        } else if (viewId === 'pos') {
+          titleEl.textContent = store ? store.name : 'POS';
+          this.renderDashboard();
+          this.renderItems();
+          this.renderCartUI();
+        } else if (viewId === 'history') {
+          titleEl.textContent = store ? `${store.name} - History` : 'History';
+          this.renderHistory();
+        } else if (viewId === 'settings') {
+          titleEl.textContent = 'Settings';
+        }
+      },
+
+      createStore(e) {
+        e.preventDefault();
+        const name = document.getElementById('store-name').value.trim();
+        if (!name) return;
+
+        const newStore = {
+          id: 'store_' + Date.now(),
+          name,
+          items: [],
+          receipts: []
+        };
+        this.state.db.stores.push(newStore);
+        this.state.db.activeStoreId = newStore.id;
+        DB.save(this.state.db);
+        
+        document.getElementById('store-name').value = '';
+        this.ui.forceCloseModal('modal-store');
+        this.ui.toast('Store created successfully');
+        this.navigate('pos');
+      },
+
+      selectStore(id) {
+        this.state.db.activeStoreId = id;
+        DB.save(this.state.db);
+        this.state.cart = {};
+        this.navigate('pos');
+      },
+
+      deleteStore(e, id) {
+        e.stopPropagation();
+        if (window.confirm("Are you sure you want to delete this store and ALL its data?")) {
+          this.state.db.stores = this.state.db.stores.filter(s => s.id !== id);
+          if (this.state.db.activeStoreId === id) this.state.db.activeStoreId = null;
+          DB.save(this.state.db);
+          this.renderStores();
+        }
+      },
+
+      renderStores() {
+        const container = document.getElementById('stores-list');
+        if (this.state.db.stores.length === 0) {
+          container.innerHTML = `
+            <div class="empty-state">
+              <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+              <p>No stores yet. Create one to get started!</p>
+            </div>`;
+          return;
+        }
+        
+        container.innerHTML = this.state.db.stores.map(s => `
+          <div class="card" style="display: flex; justify-content: space-between; align-items: center; cursor: pointer; border: ${s.id === this.state.db.activeStoreId ? '2px solid var(--primary)' : '1px solid var(--border)'}" onclick="app.selectStore('${s.id}')">
+            <div>
+              <h4 style="font-size: 1.1rem;">${s.name}</h4>
+              <span style="font-size: 0.8rem; color: var(--text-muted);">${s.items ? s.items.length : 0} Items | ${s.receipts ? s.receipts.length : 0} Sales</span>
+            </div>
+            <button class="btn" style="color: var(--red); padding: 0.5rem;" onclick="app.deleteStore(event, '${s.id}')" title="Delete store">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+            </button>
+          </div>
+        `).join('');
+      },
+
+      renderDashboard() {
+        const store = this.getActiveStore();
+        if (!store) return;
+
+        let totalRev = 0, totalUnpaid = 0, lowStockCount = 0;
+
+        store.receipts.forEach(r => {
+          const paid = (r.payments || []).reduce((sum, p) => sum + p.amount, 0);
+          totalRev += paid;
+          totalUnpaid += Math.max(0, r.total - paid);
+        });
+
+        store.items.forEach(i => {
+          if (i.stock <= 5) lowStockCount++;
+        });
+
+        document.getElementById('pos-dashboard').innerHTML = `
+          <div class="dashboard-stats">
+            <div class="stat-card">
+              <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; font-weight:600;">Revenue Collected</div>
+              <div class="stat-val text-emerald">${this.state.currency}${totalRev.toFixed(2)}</div>
+            </div>
+            <div class="stat-card">
+              <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; font-weight:600;">Outstanding Balance</div>
+              <div class="stat-val text-amber">${this.state.currency}${totalUnpaid.toFixed(2)}</div>
+            </div>
+            <div class="stat-card" style="grid-column: span 2; display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem;">
+              <span style="font-size: 0.875rem; color: var(--text-muted); font-weight: 500;">Low Stock Alerts</span>
+              <span class="badge ${lowStockCount > 0 ? 'badge-unpaid text-red' : 'badge-paid'}">${lowStockCount} Items</span>
+            </div>
+          </div>
+        `;
+      },
+
+      openItemForm(itemId = null) {
+        document.getElementById('item-form').reset();
+        document.getElementById('item-id').value = '';
+        document.getElementById('item-modal-title').textContent = 'Add Item';
+        document.getElementById('btn-delete-item').classList.add('d-none');
+        document.getElementById('btn-save-item').style.width = '100%';
+
+        if (itemId) {
+          const store = this.getActiveStore();
+          const item = store.items.find(i => i.id === itemId);
+          if (item) {
+            document.getElementById('item-id').value = item.id;
+            document.getElementById('item-name').value = item.name;
+            document.getElementById('item-sku').value = item.sku || '';
+            document.getElementById('item-stock').value = item.stock;
+            document.getElementById('item-cost').value = item.cost;
+            document.getElementById('item-price').value = item.price;
+            document.getElementById('item-modal-title').textContent = 'Edit Item';
+            document.getElementById('btn-delete-item').classList.remove('d-none');
+            document.getElementById('btn-save-item').style.width = 'calc(100% - 90px)';
+          }
+        } else {
+          document.getElementById('item-sku').value = 'SKU-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+        }
+        this.ui.openModal('modal-item');
+      },
+
+      saveItem(e) {
+        e.preventDefault();
+        const store = this.getActiveStore();
+        const id = document.getElementById('item-id').value;
+        
+        const itemData = {
+          name: document.getElementById('item-name').value,
+          sku: document.getElementById('item-sku').value,
+          stock: parseFloat(document.getElementById('item-stock').value) || 0,
+          cost: parseFloat(document.getElementById('item-cost').value) || 0,
+          price: parseFloat(document.getElementById('item-price').value) || 0,
+        };
+
+        if (id) {
+          const idx = store.items.findIndex(i => i.id === id);
+          if (idx > -1) store.items[idx] = { ...store.items[idx], ...itemData };
+          this.ui.toast("Item updated");
+        } else {
+          store.items.push({ id: 'item_' + Date.now(), ...itemData });
+          this.ui.toast("Item added");
+        }
+
+        DB.save(this.state.db);
+        this.ui.forceCloseModal('modal-item');
+        this.renderItems();
+        this.renderDashboard();
+      },
+
+      deleteItem() {
+        const id = document.getElementById('item-id').value;
+        if (!id || !window.confirm("Delete this item from inventory?")) return;
+        
+        const store = this.getActiveStore();
+        store.items = store.items.filter(i => i.id !== id);
+        
+        if (this.state.cart[id]) delete this.state.cart[id];
+        
+        DB.save(this.state.db);
+        this.ui.forceCloseModal('modal-item');
+        this.renderItems();
+        this.renderDashboard();
+        this.renderCartUI();
+        this.ui.toast("Item deleted");
+      },
+
+      renderItems() {
+        const store = this.getActiveStore();
+        const grid = document.getElementById('items-grid');
+        const searchEl = document.getElementById('search-items');
+        const q = searchEl ? searchEl.value.toLowerCase() : '';
+
+        if (!store || !store.items || store.items.length === 0) {
+          grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><svg viewBox="0 0 24 24"><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6"></path><path d="M12 3v13"></path><path d="m16 8-4-4-4 4"></path></svg><p>No items in inventory. Tap "+ Item" above to add products.</p></div>`;
+          grid.classList.remove('grid-2');
+          return;
+        }
+
+        grid.classList.add('grid-2');
+        const filtered = store.items.filter(i => i.name.toLowerCase().includes(q) || (i.sku && i.sku.toLowerCase().includes(q)));
+
+        if (filtered.length === 0) {
+          grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><p>No items match "${q}"</p></div>`;
+          return;
+        }
+
+        grid.innerHTML = filtered.map(i => {
+          const inCart = this.state.cart[i.id] || 0;
+          return `
+            <div class="item-card" onclick="app.addToCart('${i.id}')">
+              <button style="position:absolute; top: 0.5rem; right: 0.5rem; padding: 0.25rem; color: var(--text-muted);" onclick="event.stopPropagation(); app.openItemForm('${i.id}')" title="Edit Item">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
+              </button>
+              <div class="item-name">${i.name}</div>
+              <div class="item-meta">
+                <span style="color: ${i.stock <= 5 ? 'var(--red)' : 'inherit'}; font-weight: 500;">Stock: ${i.stock}</span>
+              </div>
+              <div class="item-price">${this.state.currency}${i.price.toFixed(2)}</div>
+              ${inCart > 0 ? `<div style="position: absolute; bottom: 0.5rem; right: 0.5rem; background: var(--primary); color: white; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items:center; justify-content:center; font-size: 0.8rem; font-weight: bold; box-shadow: var(--shadow);">${inCart}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      },
+
+      addToCart(itemId) {
+        if (!this.state.cart[itemId]) this.state.cart[itemId] = 0;
+        this.state.cart[itemId]++;
+        this.renderItems();
+        this.renderCartUI();
+        this.ui.toast("Item added to cart");
+      },
+      
+      updateCartQty(itemId, delta) {
+        if (this.state.cart[itemId] === undefined) return;
+        this.state.cart[itemId] += delta;
+        if (this.state.cart[itemId] <= 0) delete this.state.cart[itemId];
+        this.renderItems();
+        this.renderCartUI();
+      },
+
+      handleQtyInput(itemId, val) {
+        const store = this.getActiveStore();
+        if (!store) return;
+        const item = store.items.find(i => i.id === itemId);
+        if (!item) return;
+
+        let parsed = parseInt(val, 10);
+        if (isNaN(parsed) || parsed < 0) parsed = 0;
+
+        this.state.cart[itemId] = parsed;
+
+        // Synchronize line totals across elements without losing focus
+        document.querySelectorAll(`[data-cart-id="${itemId}"]`).forEach(el => {
+          const totalEl = el.querySelector('.cart-line-total');
+          if (totalEl) totalEl.textContent = `${this.state.currency}${(item.price * parsed).toFixed(2)}`;
+          const inputEl = el.querySelector('.cart-qty-input');
+          if (inputEl && document.activeElement !== inputEl) inputEl.value = parsed;
+        });
+
+        // Calculate grand totals live
+        let cartTotal = 0;
+        let totalItems = 0;
+        Object.entries(this.state.cart).forEach(([id, q]) => {
+          const it = store.items.find(i => i.id === id);
+          if (it) {
+            cartTotal += it.price * q;
+            totalItems += q;
+          }
+        });
+
+        const desktopTotal = document.getElementById('desktop-cart-total');
+        const desktopCount = document.getElementById('desktop-cart-count');
+        const mobileTotal = document.getElementById('mobile-cart-total');
+        const mobileCount = document.getElementById('mobile-cart-count');
+        const modalCartTotal = document.getElementById('cart-total');
+
+        if (desktopTotal) desktopTotal.textContent = `${this.state.currency}${cartTotal.toFixed(2)}`;
+        if (desktopCount) desktopCount.textContent = `${totalItems} ${totalItems === 1 ? 'item' : 'items'}`;
+        if (mobileTotal) mobileTotal.textContent = `${this.state.currency}${cartTotal.toFixed(2)}`;
+        if (mobileCount) mobileCount.textContent = totalItems > 99 ? '99+' : totalItems;
+        if (modalCartTotal) modalCartTotal.textContent = `${this.state.currency}${cartTotal.toFixed(2)}`;
+      },
+
+      handleQtyChange(itemId, val) {
+        let parsed = parseInt(val, 10);
+        if (isNaN(parsed) || parsed <= 0) {
+          delete this.state.cart[itemId];
+        } else {
+          this.state.cart[itemId] = parsed;
+        }
+        this.renderItems();
+        this.renderCartUI();
+      },
+
+      renderCartUI() {
+        const store = this.getActiveStore();
+        if (!store) return;
+
+        const totalItems = Object.values(this.state.cart).reduce((a, b) => a + b, 0);
+        let cartTotal = 0;
+
+        let cartHtml = '';
+        if (totalItems === 0) {
+          cartHtml = `<div class="empty-state" style="padding: 1.5rem 0;"><p>Cart is empty. Tap items to add.</p></div>`;
+        } else {
+          cartHtml = Object.entries(this.state.cart).map(([id, qty]) => {
+            const item = store.items.find(i => i.id === id);
+            if (!item) return '';
+            const lineTotal = item.price * qty;
+            cartTotal += lineTotal;
+            return `
+              <div class="cart-item" data-cart-id="${id}">
+                <div style="flex-grow: 1; padding-right: 0.5rem;">
+                  <div style="font-weight: 600; font-size: 0.95rem;">${item.name}</div>
+                  <div style="font-size: 0.8rem; color: var(--text-muted);">${this.state.currency}${item.price.toFixed(2)} each</div>
+                </div>
+                <div class="cart-qty-controls">
+                  <button class="cart-qty-btn" onclick="app.updateCartQty('${id}', -1)">-</button>
+                  <input type="number" class="cart-qty-input" value="${qty}" min="1" oninput="app.handleQtyInput('${id}', this.value)" onchange="app.handleQtyChange('${id}', this.value)">
+                  <button class="cart-qty-btn" onclick="app.updateCartQty('${id}', 1)">+</button>
+                </div>
+                <div class="cart-line-total" style="font-weight: bold; width: 65px; text-align: right;">${this.state.currency}${lineTotal.toFixed(2)}</div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        const desktopPanel = document.getElementById('desktop-cart-panel');
+        const desktopItems = document.getElementById('desktop-cart-items');
+        const desktopTotal = document.getElementById('desktop-cart-total');
+        const desktopCount = document.getElementById('desktop-cart-count');
+
+        if (desktopPanel && desktopItems) {
+          desktopPanel.classList.remove('d-none');
+          desktopItems.innerHTML = cartHtml;
+          desktopTotal.textContent = `${this.state.currency}${cartTotal.toFixed(2)}`;
+          desktopCount.textContent = `${totalItems} ${totalItems === 1 ? 'item' : 'items'}`;
+        }
+
+        const mobileBar = document.getElementById('mobile-cart-bar');
+        const mobileCount = document.getElementById('mobile-cart-count');
+        const mobileTotal = document.getElementById('mobile-cart-total');
+        const modalCartItems = document.getElementById('cart-items');
+        const modalCartTotal = document.getElementById('cart-total');
+
+        if (totalItems > 0) {
+          mobileBar.classList.remove('d-none');
+          mobileCount.textContent = totalItems > 99 ? '99+' : totalItems;
+          mobileTotal.textContent = `${this.state.currency}${cartTotal.toFixed(2)}`;
+        } else {
+          mobileBar.classList.add('d-none');
+          this.ui.forceCloseModal('modal-cart');
+        }
+
+        if (modalCartItems) {
+          modalCartItems.innerHTML = cartHtml;
+          modalCartTotal.textContent = `${this.state.currency}${cartTotal.toFixed(2)}`;
+        }
+      },
+
+      clearCart() {
+        this.state.cart = {};
+        const mobCust = document.getElementById('cart-customer-name');
+        const deskCust = document.getElementById('desktop-cart-customer-name');
+        if (mobCust) mobCust.value = '';
+        if (deskCust) deskCust.value = '';
+        this.renderItems();
+        this.renderCartUI();
+        this.ui.forceCloseModal('modal-cart');
+      },
+
+      checkout(status, source = 'mobile') {
+        const store = this.getActiveStore();
+        if (Object.keys(this.state.cart).length === 0) {
+          this.ui.toast("Cart is empty");
+          return;
+        }
+
+        const inputId = source === 'desktop' ? 'desktop-cart-customer-name' : 'cart-customer-name';
+        const customerInput = document.getElementById(inputId);
+        const customerName = (customerInput && customerInput.value.trim()) ? customerInput.value.trim() : 'No Name';
+        
+        const items = [];
+        let total = 0;
+
+        Object.entries(this.state.cart).forEach(([id, qty]) => {
+          const item = store.items.find(i => i.id === id);
+          if (item && qty > 0) {
+            item.stock = Math.max(0, item.stock - qty);
+            items.push({ id: item.id, name: item.name, price: item.price, qty, lineTotal: item.price * qty });
+            total += item.price * qty;
+          }
+        });
+
+        if (items.length === 0) {
+          this.ui.toast("Cart is empty");
+          return;
+        }
+
+        const nowIso = new Date().toISOString();
+        const initialPayment = status === 'paid' ? total : 0;
+
+        const receipt = {
+          id: 'rec_' + Date.now(),
+          date: nowIso,
+          customer: customerName,
+          items,
+          total,
+          status,
+          payments: initialPayment > 0 ? [{ amount: initialPayment, date: nowIso }] : []
+        };
+
+        store.receipts.unshift(receipt);
+        DB.save(this.state.db);
+
+        this.clearCart();
+        this.ui.toast(`Receipt generated (${status.toUpperCase()})`);
+        this.renderDashboard();
+        this.openReceipt(receipt.id);
+      },
+
+      setHistoryFilter(filter, evt) {
+        this.state.historyFilter = filter;
+        document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+        if (evt && evt.currentTarget) {
+          evt.currentTarget.classList.add('active');
+        } else if (evt && evt.target) {
+          evt.target.classList.add('active');
+        }
+        this.renderHistory();
+      },
+
+      renderHistory() {
+        const store = this.getActiveStore();
+        const container = document.getElementById('history-list');
+        const searchInput = document.getElementById('search-history');
+        const searchQuery = searchInput ? searchInput.value.toLowerCase().trim() : '';
+        
+        if (!store || !store.receipts || store.receipts.length === 0) {
+          container.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path></svg><p>No receipts recorded yet.</p></div>`;
+          return;
+        }
+
+        let receipts = store.receipts;
+
+        if (this.state.historyFilter === 'paid') {
+          receipts = receipts.filter(r => {
+            const totalPaid = (r.payments || []).reduce((s, p) => s + p.amount, 0);
+            return totalPaid >= r.total - 0.005;
+          });
+        } else if (this.state.historyFilter === 'unpaid') {
+          receipts = receipts.filter(r => {
+            const totalPaid = (r.payments || []).reduce((s, p) => s + p.amount, 0);
+            return totalPaid < r.total - 0.005;
+          });
+        }
+
+        if (searchQuery) {
+          receipts = receipts.filter(r => 
+            (r.customer && r.customer.toLowerCase().includes(searchQuery)) ||
+            r.id.toLowerCase().includes(searchQuery)
+          );
+        }
+
+        if (receipts.length === 0) {
+          container.innerHTML = `<div class="empty-state"><p>No matching receipts found${searchQuery ? ` for "${searchQuery}"` : ''}.</p></div>`;
+          return;
+        }
+
+        container.innerHTML = receipts.map(r => {
+          const totalPaid = (r.payments || []).reduce((sum, p) => sum + p.amount, 0);
+          const balance = Math.max(0, r.total - totalPaid);
+          const isFullyPaid = balance <= 0.005;
+          const statusText = isFullyPaid ? 'Paid' : (totalPaid > 0 ? 'Partial' : 'Unpaid');
+          const cardClass = isFullyPaid ? 'paid' : 'unpaid';
+          
+          return `
+          <div class="card receipt-card ${cardClass}" onclick="app.openReceipt('${r.id}')">
+            <div class="flex-between">
+              <span style="font-weight: 700; font-size: 1.15rem; color: var(--text-main);">${this.state.currency}${r.total.toFixed(2)}</span>
+              <span class="badge ${isFullyPaid ? 'badge-paid' : 'badge-unpaid'}">${statusText}</span>
+            </div>
+            <div style="font-size: 0.95rem; font-weight: 600; margin-top: 0.35rem; color: var(--text-main);">
+              👤 ${r.customer || 'Customer'}
+            </div>
+            <div class="flex-between" style="margin-top: 0.5rem; font-size: 0.78rem; color: var(--text-muted);">
+              <span>📅 ${new Date(r.date).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute:'2-digit'})}</span>
+              <span style="font-weight: 600; color: ${balance > 0 ? 'var(--amber)' : 'var(--emerald)'}">
+                ${balance > 0 ? `Bal: ${this.state.currency}${balance.toFixed(2)}` : `${r.items ? r.items.length : 0} items`}
+              </span>
+            </div>
+          </div>
+        `}).join('');
+      },
+
+      openReceipt(id) {
+        const store = this.getActiveStore();
+        const receipt = store.receipts.find(r => r.id === id);
+        if (!receipt) return;
+
+        const payments = receipt.payments || [];
+        const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
+        const balance = Math.max(0, receipt.total - totalPaid);
+        const isFullyPaid = balance <= 0.005;
+        const statusText = isFullyPaid ? 'Paid' : (totalPaid > 0 ? 'Partial' : 'Unpaid');
+
+        const container = document.getElementById('receipt-details');
+        const actions = document.getElementById('receipt-actions');
+
+        container.innerHTML = `
+          <div style="text-align: center; margin-bottom: 1.25rem;">
+            <div style="font-size: 1.1rem; font-weight: 700; color: var(--primary); text-transform: uppercase; letter-spacing: 0.5px;">${this.state.businessHeader}</div>
+            <div style="font-size: 1.1rem; font-weight: 600; color: var(--primary); letter-spacing: 0.5px;">Tel: 08036065968,08099596083</div>
+            <div style="font-size: 2.2rem; font-weight: 800; color: var(--text-main); margin-top: 0.25rem;">${this.state.currency}${receipt.total.toFixed(2)}</div>
+            <div class="badge ${isFullyPaid ? 'badge-paid' : 'badge-unpaid'}" style="margin-top: 0.35rem; display: inline-block;">${statusText}</div>
+            <div style="font-weight: 600; margin-top: 0.5rem; font-size: 1.05rem;">👤 ${receipt.customer || 'Walk-in Customer'}</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">Receipt ID: ${receipt.id}</div>
+          </div>
+
+          <div style="border-top: 1px dashed var(--border); border-bottom: 1px dashed var(--border); padding: 0.85rem 0; margin-bottom: 1rem;">
+            ${(receipt.items || []).map(i => `
+              <div class="flex-between" style="margin-bottom: 0.4rem; font-size: 0.9rem;">
+                <span>${i.qty}x ${i.name}</span>
+                <span style="font-weight: 500;">${this.state.currency}${i.lineTotal.toFixed(2)}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.9rem; margin-bottom: 0.5rem;">
+            <div class="flex-between">
+              <span style="color: var(--text-muted);">Total Amount:</span>
+              <span style="font-weight: 600;">${this.state.currency}${receipt.total.toFixed(2)}</span>
+            </div>
+            <div class="flex-between">
+              <span style="color: var(--text-muted);">Total Paid:</span>
+              <span style="font-weight: 600; color: var(--emerald);">${this.state.currency}${totalPaid.toFixed(2)}</span>
+            </div>
+            <div class="flex-between" style="font-size: 1rem; font-weight: 700; padding-top: 0.25rem; border-top: 1px solid var(--border);">
+              <span>Remaining Balance:</span>
+              <span class="${balance > 0 ? 'text-amber' : 'text-emerald'}">${this.state.currency}${balance.toFixed(2)}</span>
+            </div>
+          </div>
+
+          <div class="payment-history-box">
+            <div style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 0.35rem;">
+              Payment History (${payments.length} ${payments.length === 1 ? 'entry' : 'entries'})
+            </div>
+            ${payments.length === 0 ? '<div style="font-size: 0.85rem; color: var(--text-muted);">No payments recorded yet.</div>' : ''}
+            ${payments.map((p, idx) => `
+              <div class="payment-log-item">
+                <div>
+                  <span style="font-weight: 600; color: var(--text-main);">Payment #${idx + 1}</span>
+                  <div style="font-size: 0.72rem; color: var(--text-muted);">${new Date(p.date).toLocaleString()}</div>
+                </div>
+                <div style="font-weight: 700; color: var(--emerald);">+${this.state.currency}${p.amount.toFixed(2)}</div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+
+        actions.innerHTML = '';
+        
+        if (balance > 0.005) {
+          actions.innerHTML += `
+            <div style="background: var(--amber-bg); padding: 1rem; border-radius: var(--radius); margin-bottom: 1rem;">
+              <label class="form-label" style="color: #b45309; font-weight: 600;">Record Partial Payment</label>
+              <div style="display: flex; gap: 0.5rem; margin-top: 0.35rem;">
+                <input type="number" id="payment-input" step="0.01" max="${balance.toFixed(2)}" value="${balance.toFixed(2)}" style="margin-top: 0;">
+                <button class="btn btn-success" style="padding: 0.75rem 1rem;" onclick="app.applyPayment('${id}')">Apply</button>
+              </div>
+            </div>
+          `;
+        }
+
+        actions.innerHTML += `
+          <div class="receipt-actions-grid">
+            <button class="btn btn-outline" style="flex-direction: column; padding: 0.6rem 0.25rem; font-size: 0.8rem;" onclick="app.printReceipt('${id}')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+              Print
+            </button>
+            <button class="btn btn-primary" style="flex-direction: column; padding: 0.6rem 0.25rem; font-size: 0.8rem;" onclick="app.shareReceipt('${id}')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+              Share
+            </button>
+            <button class="btn btn-outline" style="flex-direction: column; padding: 0.6rem 0.25rem; font-size: 0.8rem;" onclick="app.downloadReceipt('${id}')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              Download
+            </button>
+          </div>
+        `;
+
+        this.ui.openModal('modal-receipt');
+      },
+
+      applyPayment(id) {
+        const store = this.getActiveStore();
+        const receipt = store.receipts.find(r => r.id === id);
+        if (!receipt) return;
+
+        const input = document.getElementById('payment-input');
+        const amount = parseFloat(input.value);
+
+        if (isNaN(amount) || amount <= 0) {
+          this.ui.toast("Please enter a valid amount");
+          return;
+        }
+
+        const payments = receipt.payments || [];
+        const currentPaid = payments.reduce((sum, p) => sum + p.amount, 0);
+        const remaining = receipt.total - currentPaid;
+
+        if (amount > remaining + 0.01) {
+          this.ui.toast(`Payment exceeds balance due (${this.state.currency}${remaining.toFixed(2)})`);
+          return;
+        }
+
+        payments.push({
+          amount: Math.min(amount, remaining),
+          date: new Date().toISOString()
+        });
+
+        receipt.payments = payments;
+        const newPaidTotal = payments.reduce((sum, p) => sum + p.amount, 0);
+
+        if (newPaidTotal >= receipt.total - 0.005) {
+          receipt.status = 'paid';
+        }
+
+        DB.save(this.state.db);
+        this.renderHistory();
+        this.renderDashboard();
+        this.openReceipt(id);
+        this.ui.toast("Payment recorded with current date");
+      },
+
+      shareReceipt(id) {
+        const store = this.getActiveStore();
+        const receipt = store.receipts.find(r => r.id === id);
+        if (!receipt) return;
+
+        const payments = receipt.payments || [];
+        const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
+        const balance = Math.max(0, receipt.total - totalPaid);
+
+        let text = `🧾 ${this.state.businessHeader.toUpperCase()}\n`;
+        text += `Store: ${store.name}\n`;
+        text += `Customer: ${receipt.customer || 'Customer'}\n`;
+        text += `Date: ${new Date(receipt.date).toLocaleString()}\n`;
+        text += `---------------------------\n`;
+        (receipt.items || []).forEach(i => {
+          text += `${i.qty}x ${i.name} = ${this.state.currency}${i.lineTotal.toFixed(2)}\n`;
+        });
+        text += `---------------------------\n`;
+        text += `TOTAL: ${this.state.currency}${receipt.total.toFixed(2)}\n`;
+        text += `PAID: ${this.state.currency}${totalPaid.toFixed(2)}\n`;
+        text += `BALANCE DUE: ${this.state.currency}${balance.toFixed(2)}\n`;
+        if (payments.length > 0) {
+          text += `\nPayment History:\n`;
+          payments.forEach((p, idx) => {
+            text += `#${idx+1}: ${this.state.currency}${p.amount.toFixed(2)} (${new Date(p.date).toLocaleDateString()})\n`;
+          });
+        }
+        text += `\nThank you for your business!`;
+
+        if (navigator.share) {
+          navigator.share({
+            title: `Receipt - ${this.state.businessHeader}`,
+            text: text
+          }).catch(err => {
+            console.log('Share canceled/failed:', err);
+          });
+        } else {
+          this.copyToClipboard(text);
+          this.ui.toast("Receipt summary copied to clipboard!");
+        }
+      },
+
+      downloadReceipt(id) {
+        const store = this.getActiveStore();
+        const receipt = store.receipts.find(r => r.id === id);
+        if (!receipt) return;
+
+        const payments = receipt.payments || [];
+        const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
+        const balance = Math.max(0, receipt.total - totalPaid);
+
+        const htmlContent = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Receipt - ${receipt.id}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, monospace; padding: 20px; max-width: 400px; margin: 0 auto; color: #111; }
+    h2, h3, p { text-align: center; margin: 4px 0; }
+    .divider { border-bottom: 1px dashed #666; margin: 12px 0; }
+    .flex { display: flex; justify-content: space-between; margin: 4px 0; }
+    .bold { font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h2>${this.state.businessHeader}</h2>
+  <h3>${store.name}</h3>
+  <p>Customer: ${receipt.customer || 'Customer'}</p>
+  <p>Date: ${new Date(receipt.date).toLocaleString()}</p>
+  <p style="font-size: 0.8rem;">ID: ${receipt.id}</p>
+  
+  <div class="divider"></div>
+  ${(receipt.items || []).map(i => `<div class="flex"><span>${i.qty}x ${i.name}</span><span>${this.state.currency}${i.lineTotal.toFixed(2)}</span></div>`).join('')}
+  
+  <div class="divider"></div>
+  <div class="flex bold"><span>Total:</span><span>${this.state.currency}${receipt.total.toFixed(2)}</span></div>
+  <div class="flex"><span>Total Paid:</span><span>${this.state.currency}${totalPaid.toFixed(2)}</span></div>
+  <div class="flex bold"><span>Balance Due:</span><span>${this.state.currency}${balance.toFixed(2)}</span></div>
+  
+  <div class="divider"></div>
+  <p class="bold">Payment Dates Log:</p>
+  ${payments.map((p, idx) => `<div class="flex" style="font-size:0.85rem;"><span>#${idx+1} (${new Date(p.date).toLocaleString()})</span><span>${this.state.currency}${p.amount.toFixed(2)}</span></div>`).join('')}
+  
+  <div class="divider"></div>
+  <p>Thank you for your business!</p>
+</body>
+</html>`;
+
+        const blob = new Blob([htmlContent], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `receipt_${receipt.customer ? receipt.customer.replace(/[^a-z0-9]/gi, '_') : 'sale'}_${receipt.id}.html`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        this.ui.toast("Receipt downloaded");
+      },
+
+      copyToClipboard(text) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          document.execCommand('copy');
+        } catch (err) {
+          console.error('Copy failed', err);
+        }
+        document.body.removeChild(textarea);
+      },
+
+      printReceipt(id) {
+        const store = this.getActiveStore();
+        const receipt = store.receipts.find(r => r.id === id);
+        if (!receipt) return;
+
+        const payments = receipt.payments || [];
+        const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
+        const balance = Math.max(0, receipt.total - totalPaid);
+        const statusText = balance <= 0.005 ? 'Paid' : (totalPaid > 0 ? 'Partial' : 'Unpaid');
+
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        document.body.appendChild(iframe);
+
+        const html = `
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <title>Receipt</title>
+            <style>
+              body { font-family: monospace; padding: 20px; max-width: 300px; margin: 0 auto; color: #000; }
+              .text-center { text-align: center; }
+              .flex-between { display: flex; justify-content: space-between; margin-bottom: 5px; }
+              .divider { border-bottom: 1px dashed #000; margin: 15px 0; }
+              .bold { font-weight: bold; }
+            </style>
+          </head>
+          <body>
+            <div class="text-center">
+              <h2 style="margin-bottom: 2px; font-size: 18px;">${this.state.businessHeader}</h2>
+              <div style="font-size: 14px; font-weight: bold; margin-bottom: 5px;">${store.name}</div>
+              <div style="font-size: 12px; margin-bottom: 5px;">${new Date(receipt.date).toLocaleString()}</div>
+              <div style="font-size: 13px; font-weight: bold;">Customer: ${receipt.customer || 'Walk-in'}</div>
+            </div>
+            
+            <div class="divider"></div>
+            
+            ${(receipt.items || []).map(i => `
+              <div class="flex-between">
+                <span>${i.qty}x ${i.name}</span>
+                <span>${this.state.currency}${i.lineTotal.toFixed(2)}</span>
+              </div>
+            `).join('')}
+            
+            <div class="divider"></div>
+            
+            <div class="flex-between bold">
+              <span>Total</span>
+              <span>${this.state.currency}${receipt.total.toFixed(2)}</span>
+            </div>
+            <div class="flex-between" style="font-size: 14px;">
+              <span>Amount Paid</span>
+              <span>${this.state.currency}${totalPaid.toFixed(2)}</span>
+            </div>
+            <div class="flex-between bold" style="font-size: 14px;">
+              <span>Balance Due</span>
+              <span>${this.state.currency}${balance.toFixed(2)}</span>
+            </div>
+            
+            <div class="divider"></div>
+
+            <div style="font-size: 11px;">
+              <div class="bold" style="margin-bottom: 4px;">Payment Log:</div>
+              ${payments.map((p, idx) => `
+                <div class="flex-between">
+                  <span>#${idx+1} ${new Date(p.date).toLocaleDateString()}</span>
+                  <span>${this.state.currency}${p.amount.toFixed(2)}</span>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="divider"></div>
+            
+            <div class="text-center">
+              <div class="bold" style="margin-bottom: 5px;">Status: ${statusText.toUpperCase()}</div>
+              <div>Thank You!</div>
+            </div>
+          </body>
+          </html>
+        `;
+
+        iframe.contentDocument.write(html);
+        iframe.contentDocument.close();
+
+        setTimeout(() => {
+          iframe.contentWindow.focus();
+          iframe.contentWindow.print();
+          setTimeout(() => document.body.removeChild(iframe), 1000);
+        }, 250);
+      },
+
+      exportData() {
+        const dataStr = JSON.stringify(this.state.db, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `mpos_backup_${new Date().toISOString().split('T')[0]}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      },
+
+      importData(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const data = JSON.parse(event.target.result);
+            if (data && data.stores) {
+              this.state.db = data;
+              DB.save(data);
+              this.migrateData();
+              this.ui.toast("Data imported successfully");
+              this.init();
+            } else {
+              throw new Error("Invalid format");
+            }
+          } catch (err) {
+            this.ui.toast("Error importing file. Ensure it is a valid backup.");
+          }
+        };
+        reader.readAsText(file);
+      },
+
+      factoryReset() {
+        if (window.confirm("WARNING: This will erase all stores, items, and receipts permanently. Proceed?")) {
+          if (window.confirm("Are you absolutely sure? This cannot be undone.")) {
+            localStorage.removeItem(DB.KEY);
+            this.state.db = DB.get();
+            this.state.cart = {};
+            this.ui.toast("All data wiped");
+            this.navigate('stores');
+          }
+        }
+      },
+
+      ui: {
+        toastTimeout: null,
+        toast(msg) {
+          const el = document.getElementById('toast');
+          if (!el) return;
+          el.textContent = msg;
+          el.classList.add('show');
+          if (this.toastTimeout) clearTimeout(this.toastTimeout);
+          this.toastTimeout = setTimeout(() => el.classList.remove('show'), 2500);
+        },
+        openModal(id) {
+          document.getElementById(id).classList.add('active');
+        },
+        closeModal(e, id) {
+          if (e.target.id === id) this.forceCloseModal(id);
+        },
+        forceCloseModal(id) {
+          document.getElementById(id).classList.remove('active');
+        }
+      },
+
+      registerPWA() {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%230ea5e9"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/></svg>`;
+        const manifest = {
+          name: "mPOS Offline",
+          short_name: "mPOS",
+          description: "Offline-first Point of Sale PWA",
+          start_url: location.href,
+          display: "standalone",
+          background_color: "#f8fafc",
+          theme_color: "#0ea5e9",
+          icons: [
+            { src: `data:image/svg+xml;charset=utf-8,${iconSvg}`, sizes: "192x192 512x512", type: "image/svg+xml", purpose: "any maskable" }
+          ]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        const manifestUrl = URL.createObjectURL(manifestBlob);
+        document.head.insertAdjacentHTML('beforeend', `<link rel="manifest" href="${manifestUrl}">`);
+      }
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      app.init();
+    });
+  </script>
+</body>
+</html>
